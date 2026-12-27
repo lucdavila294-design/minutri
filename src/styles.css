@@ -86,6 +86,63 @@ button{transition:transform .12s ease}
 .glass{aspect-ratio:3/4;border-radius:6px 6px 12px 12px;background:color-mix(in srgb,var(--wat) 14%,transparent);position:relative;overflow:hidden;clip-path:polygon(0 0,100% 0,88% 100%,12% 100%)}
 .glass i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--wat);transition:height .5s cubic-bezier(.2,.8,.2,1)}
 .glass.f i{height:100%}
+.glass::after{content:'';position:absolute;left:20%;top:12%;width:9%;height:60%;border-radius:9px;background:rgba(255,255,255,.5);pointer-events:none}
+.glass b{position:absolute;inset:0;display:grid;place-items:center;font-size:22px;font-weight:600;color:var(--ink);z-index:1}
+/* aviso de progreso de reto (arriba) */
+.pbanner{position:fixed;left:12px;right:12px;top:calc(var(--safe-t) + 10px);z-index:95;display:flex;align-items:center;gap:12px;background:#1b1b1d;color:#fff;border-radius:28px;padding:12px 14px 12px 12px;text-align:left;box-shadow:0 10px 30px rgba(0,0,0,.3);animation:pbin .45s cubic-bezier(.2,.9,.25,1.2) both}
+.pbanner.out{animation:pbout .35s ease-in both}
+@keyframes pbin{from{transform:translateY(-130%)}to{transform:none}}
+@keyframes pbout{to{transform:translateY(-130%);opacity:0}}
+.pb-ic{width:46px;height:46px;flex:none;display:grid;place-items:center;background:#fff;color:#8E8E96;clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
+.pbanner.done .pb-ic{color:#FF6B2C}
+.pb-ic svg{width:22px;height:22px}
+.pb-t{flex:1;min-width:0}.pb-t b{display:block;font-size:16px}.pb-t span{display:block;color:rgba(255,255,255,.65);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pb-ring{width:46px;height:46px;flex:none}.pb-ring circle:last-child{transition:stroke-dashoffset .9s cubic-bezier(.3,.7,.25,1) .35s}
+/* pantalla de racha */
+.full.streakscr{background:#FFF8EC;color:#151517;display:flex;flex-direction:column;overflow:hidden}
+.stk-rays{position:absolute;inset:-50%;background:repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,210,63,.13) 0 10deg,transparent 10deg 30deg);animation:stkspin 40s linear infinite;pointer-events:none}
+@keyframes stkspin{to{transform:rotate(360deg)}}
+.stk{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 24px;text-align:center}
+.stk-flame{position:relative;width:150px;height:150px;animation:stkpop .7s cubic-bezier(.2,.9,.25,1.4) both}
+.stk-flame>svg{width:100%;height:100%;filter:drop-shadow(0 10px 20px rgba(255,107,44,.35));animation:stkflick 1.6s ease-in-out .7s infinite alternate;transform-origin:50% 100%}
+.stk-badge{position:absolute;right:6px;bottom:14px;width:52px;height:52px;border-radius:50%;background:#FF8A3D;color:#fff;display:grid;place-items:center;border:4px solid #FFF8EC;animation:stkpop .5s cubic-bezier(.2,.9,.25,1.6) .45s both}
+.stk-badge svg{width:26px;height:26px}
+@keyframes stkpop{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes stkflick{from{transform:scale(1) rotate(-2deg)}to{transform:scale(1.04,1.07) rotate(2deg)}}
+.stk-n{font:400 120px/1 var(--display);margin-top:18px}
+.stk-l{font-size:30px;font-weight:800;letter-spacing:-.5px}
+.stk-week{display:flex;gap:8px;margin-top:30px}
+.sw{display:flex;flex-direction:column;align-items:center;gap:8px;color:#B9B4AA;font-weight:600;position:relative}
+.sw i{width:38px;height:38px;border-radius:50%;background:#EFE9DE;display:grid;place-items:center;color:#fff}
+.sw i svg{width:18px;height:18px}
+.sw.ok i{background:#FF8A3D}.sw.today span{color:#FF8A3D}
+.sw.today::before{content:'';position:absolute;top:-10px;border:6px solid transparent;border-top-color:#FF8A3D}
+.sw.ok.today i{animation:stkpop .5s cubic-bezier(.2,.9,.25,1.6) .8s both}
+.stk-msg{color:#8E8A82;font-size:17px;font-weight:600;max-width:320px;margin:22px auto 0;line-height:1.35}
+.stk-goal{width:100%;max-width:320px;margin-top:18px;font-weight:700}
+.stk-goal .row{justify-content:space-between;margin-bottom:8px}.stk-goal .bar{height:10px;border-radius:9px;background:#EFE9DE;overflow:hidden}.stk-goal .bar i{display:block;height:100%;background:#FF8A3D;border-radius:9px}
+.stk-act{position:relative;padding:0 24px calc(var(--safe-b) + 20px)}
+/* compromiso */
+.cmt-h{font:400 40px/1.02 var(--display);text-align:center;margin:10px 0 26px;letter-spacing:.2px}
+.cmt-list{display:flex;flex-direction:column;gap:12px}
+.cmt-o{display:flex;justify-content:space-between;align-items:center;padding:22px 22px;border-radius:24px;border:1.5px solid var(--line);background:var(--card);font-size:17px;text-align:left}
+.cmt-o span{color:#C9C9CF;font-weight:600}
+.cmt-o.on{border:2.5px solid #3BAA4F;background:color-mix(in srgb,#3BAA4F 10%,var(--card))}.cmt-o.on span{color:#3BAA4F}
+.cmt-tip{display:flex;align-items:center;gap:14px;margin-top:24px}
+.cmt-tip p{flex:1;background:var(--soft);border-radius:22px;padding:18px;margin:0;font-size:16px;line-height:1.35}
+.cmt-tip b{color:#3BAA4F}
+@media (prefers-reduced-motion:reduce){.stk-rays,.stk-flame>svg{animation:none}}
+/* Animación del vaso: se llena con una ola arriba (o se vacía) cuando sumás/quitás agua */
+.glass.new i{animation:glassfill .9s cubic-bezier(.3,.7,.25,1) var(--dl,0ms) both}
+.glass.drain i{animation:glassdrain .5s ease-in var(--dl,0ms) both}
+@keyframes glassfill{from{height:0}to{height:100%}}
+@keyframes glassdrain{from{height:100%}to{height:0}}
+.glass i::before{content:'';position:absolute;left:0;top:-5px;width:200%;height:6px;background:var(--wat);opacity:0;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10'%3E%3Cpath d='M0 5Q10 0 20 5T40 5V10H0Z'/%3E%3C/svg%3E") 0 0/20px 6px repeat-x;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10'%3E%3Cpath d='M0 5Q10 0 20 5T40 5V10H0Z'/%3E%3C/svg%3E") 0 0/20px 6px repeat-x}
+.glass.new i::before{opacity:1;animation:glasswave .45s linear var(--dl,0ms) 3}
+@keyframes glasswave{to{transform:translateX(-20px)}}
+@media (prefers-reduced-motion:reduce){.glass.new i,.glass.drain i,.glass.new i::before{animation:none}}
 .glass.add{background:var(--soft);display:grid;place-items:center;clip-path:none;border-radius:12px;font-size:22px;font-weight:600;color:var(--ink)}
 .hexes{display:flex;gap:10px;justify-content:center;margin:14px 0 4px}
 .hex{width:58px;height:64px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:var(--soft);display:grid;place-items:center;color:var(--mut);font-weight:800}

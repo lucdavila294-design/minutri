@@ -373,7 +373,7 @@ function renderHome() {
   const cards = S.set.order.filter(id => !(S.set.hidden || []).includes(id)).map(id => CARD[id] && CARD[id](k, t, G, d)).filter(Boolean).join('');
   app.innerHTML = `<section class="screen tinted"><div class="hero">
     <div class="hero-top"><h1>${esc(title[0].toUpperCase() + title.slice(1))}</h1>
-      <div class="row" style="gap:8px"><span class="pill" title="Racha de días"><span class="flame">${I.flame.replace('<svg', '<svg width="18" height="18" fill="#FF6B2C" stroke="#FF6B2C"')}</span>${streak()}</span>
+      <div class="row" style="gap:8px"><button class="pill" data-a="streak" aria-label="Ver racha"><span class="flame">${I.flame.replace('<svg', '<svg width="18" height="18" fill="#FF6B2C" stroke="#FF6B2C"')}</span>${streak()}</button>
       <button class="iconbtn" data-a="coach" aria-label="Coach IA">${I.chat}</button><button class="iconbtn" data-a="settings" aria-label="Ajustes">${I.gear}</button></div></div>
     <div class="weekstrip">${strip}</div>
     <div class="gauge"><svg viewBox="0 0 300 170"><path d="M20 160 A130 130 0 0 1 280 160" fill="none" stroke="rgba(0,0,0,.12)" stroke-width="22" stroke-linecap="round"/>
@@ -425,9 +425,10 @@ const CARD = {
   },
   water(k, t, G, d) {
     const n = Math.max(6, Math.ceil(G.water / 250)), f = Math.floor((d.water || 0) / 250);
-    let g = ''; for (let i = 0; i < Math.min(n, 11); i++) g += `<button class="glass ${i < f ? 'f' : ''}" data-a="glass" data-v="${i}" aria-label="Vaso ${i + 1}"><i></i></button>`;
+    const wa = ui.waterAnim && ui.waterAnim.k === k ? ui.waterAnim : null; // vasos que se llenan o vacían en este render
+    let g = ''; for (let i = 0; i < Math.min(n, 11); i++) g += `<button class="glass ${i < f ? 'f' : ''}${wa && i >= wa.a && i < wa.b ? ' new' : ''}${wa && i >= wa.b && i < wa.a ? ' drain' : ''}${i === f ? ' next' : ''}" style="--dl:${wa ? Math.abs(i - Math.min(wa.a, wa.b)) * 110 : 0}ms" data-a="glass" data-v="${i}" aria-label="Vaso ${i + 1}"><i></i>${i === f ? '<b>+</b>' : ''}</button>`;
     return `<div class="card">${plusBtn('water', 250)}<div class="lbl">Agua</div><div class="big"><span data-count="${d.water || 0}">0</span><small>ml</small></div>
-      <div class="glasses">${g}<button class="glass add" data-a="water" data-v="250" aria-label="Agregar vaso">+</button></div>
+      <div class="glasses">${g}</div>
       <div class="foot"><span>Meta: ${fmt(G.water)} ml</span>${more('water')}</div></div>`;
   },
   score(k, t) {
@@ -593,12 +594,13 @@ function toggleFab(open = !ui.fab) {
 /* ============ registrar comidas ============ */
 let pendingMeal = null;
 function addFoods(items, meta = {}) {
-  const k = ui.date, d = day(k), now = Date.now();
+  const k = ui.date, d = day(k), now = Date.now(), first = k === today() && !logged(k), before = chSnap();
   const t = k === today() ? now : fromKey(k).setHours(13, 0, 0, 0);
   items.forEach(f => d.foods.push({ id: uid(), name: f.name, grams: r0(f.grams), kcal: r0(f.kcal), pro: r1(f.pro), carb: r1(f.carb), fat: r1(f.fat), fiber: r1(f.fiber || 0), cat: f.cat || meta.cat || 'comida', score: f.score || meta.score || 0, img: meta.img || f.img || '', meal: meta.meal || f.meal || pendingMeal || mealNow(), t }));
   pendingMeal = null; save(); sfx.pop(); closeAll(); toggleFab(false); ui.tab = 'home'; render();
-  toast(items.length > 1 ? `${items.length} alimentos agregados` : `${items[0].name} agregado`);
-  const ch = challenges(); if ([...ch.daily, ...ch.weekly].some(c => c.done && !c.claimed)) setTimeout(() => toast('🎁 Tenés un reto para cobrar en Retos'), 2600);
+  if (first) setTimeout(showStreak, 320); // primera comida del día: celebrar la racha
+  else toast(items.length > 1 ? `${items.length} alimentos agregados` : `${items[0].name} agregado`);
+  chNotify(before, first ? 0 : 2500);
 }
 const mealChips = (sel, a = 'pickmeal') => `<div class="chips" style="margin-top:12px">${MEALS.map(([id, n]) => `<button class="chip ${id === sel ? 'on' : ''}" data-a="${a}" data-v="${id}">${n}</button>`).join('')}</div>`;
 
@@ -829,7 +831,7 @@ function weightSheet() {
   sh.querySelector('#wr').oninput = e => { w = r1(+e.target.value); draw(); };
   sh._ok = () => { const kg = S.set.unit === 'lb' ? w / 2.20462 : w; S.weights[today()] = r1(kg); save(); sfx.success(); closeAll(); render(); toast('Peso guardado'); };
 }
-function addWater(ml) { const d = day(ui.date); d.water = Math.max(0, (d.water || 0) + ml); save(); sfx.pop(); toggleFab(false); render(); if (d.water >= T().water && d.water - ml < T().water) { confetti(); toast('¡Meta de agua cumplida! 💧'); } }
+function addWater(ml) { const chB = chSnap(), d = day(ui.date), before = Math.floor((d.water || 0) / 250); d.water = Math.max(0, (d.water || 0) + ml); save(); sfx.pop(); toggleFab(false); ui.waterAnim = { k: ui.date, a: before, b: Math.floor(d.water / 250) }; render(); ui.waterAnim = null; if (ml > 0) chNotify(chB, 150); if (d.water >= T().water && d.water - ml < T().water) { confetti(); toast('¡Meta de agua cumplida! 💧'); } }
 
 /* ---------- plan de comidas ---------- */
 async function genPlan() {
@@ -858,6 +860,65 @@ function fastToggle() {
     if (h >= T().fast) { confetti(); sfx.success(); toast(`¡Ayuno de ${r0(h)} h completado! 🌙`); } else toast(`Ayuno de ${r1(h)} h registrado`);
   } else { S.fast.start = Date.now(); save(); sfx.pop(); toast('Ayuno iniciado. ¡Vos podés!'); }
   render();
+}
+
+
+/* ============ racha: pantalla completa, compromiso y aviso de progreso de retos ============ */
+// Foto de los retos antes de un cambio, para avisar arriba cuál avanzó.
+const chSnap = () => { const c = challenges(); return Object.fromEntries([...c.daily, ...c.weekly].map(x => [x.key, x])); };
+let pendingBanner = null;
+function chNotify(before, delay = 0) {
+  const after = chSnap();
+  const moved = Object.values(after).filter(c => before[c.key] && c.v > before[c.key].v && !before[c.key].done);
+  // primero el que se completó; el balance calórico solo avisa al completarse (si no, saldría en cada comida)
+  const c = moved.find(x => x.done) || moved.find(x => x.id !== 'bal' && x.id !== 'mind');
+  if (!c) return;
+  const show = () => progressBanner(c, before[c.key].v);
+  if (layer.some(l => l.classList.contains('streakscr'))) pendingBanner = show; else setTimeout(show, delay);
+}
+function progressBanner(c, oldV) {
+  document.querySelectorAll('.pbanner').forEach(e => e.remove());
+  const big = c.max >= 100, f0 = clamp(oldV / c.max, 0, 1), f1 = clamp(c.v / c.max, 0, 1), C = 2 * Math.PI * 17;
+  const e = document.createElement('button'); e.className = 'pbanner' + (c.done ? ' done' : ''); e.dataset.a = 'goretos';
+  e.innerHTML = `<span class="pb-ic">${c.icon}</span><span class="pb-t"><b>${esc(c.n)}</b><span>${c.done ? '¡Completado! Cobralo en Retos 🎁' : `${big ? `${fmt(c.v)} / ${fmt(c.max)}${c.id === 'h2o' ? ' ml' : ' kcal'}` : `${esc(c.d)} (${c.v} / ${c.max})`}`}</span></span>
+    <svg class="pb-ring" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="5"/><circle cx="20" cy="20" r="17" fill="none" stroke="${c.done ? '#3BC46F' : '#FF8A3D'}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - f0)}" transform="rotate(-90 20 20)"/></svg>`;
+  document.body.appendChild(e);
+  requestAnimationFrame(() => requestAnimationFrame(() => { e.querySelector('.pb-ring circle:last-child').style.strokeDashoffset = C * (1 - f1); }));
+  if (c.done) sfx.coin();
+  setTimeout(() => { e.classList.add('out'); setTimeout(() => e.remove(), 350); }, 3400);
+}
+const COMMITS = [[7, 'Súper'], [14, 'Genial'], [30, 'Increíble'], [50, 'Legendario']];
+function showStreak() {
+  const n = streak(), tk = today(), d0 = addDays(tk, -3); // 3 días antes, hoy y 3 después: se ve la racha reciente
+  let week = ''; for (let i = 0; i < 7; i++) { const k = addDays(d0, i), ok = logged(k);
+    week += `<div class="sw ${k === tk ? 'today' : ''} ${ok ? 'ok' : ''} ${k > tk ? 'fut' : ''}"><span>${DOW[fromKey(k).getDay()]}</span><i>${ok ? I.check : ''}</i></div>`; }
+  const cm = S.commit, reached = cm && !cm.done && n >= cm.days;
+  if (reached) { cm.done = true; save(); }
+  const msg = reached ? `¡Cumpliste tu compromiso de ${cm.days} días! 🏆 Sos imparable.`
+    : n <= 1 ? '¡Nació una racha! Seguí registrando cada día para que crezca.'
+    : n < 7 ? `¡${n} días seguidos! No cortes ahora, vas muy bien.` : `¡${n} días! Esto ya es un hábito de verdad.`;
+  const goal = cm && !cm.done ? `<div class="stk-goal"><div class="row"><span>Tu meta: ${cm.days} días</span><b>${Math.min(n, cm.days)}/${cm.days}</b></div><div class="bar"><i style="width:${clamp(n / cm.days * 100, 0, 100)}%"></i></div></div>` : '';
+  const el = openFull(`<div class="stk-rays"></div><div class="stk">
+      <div class="stk-flame">${I.flame.replace('<svg', '<svg fill="url(#stkg)" stroke="#E8590C" stroke-width="1.2"').replace('<path', '<defs><linearGradient id="stkg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD23F"/><stop offset="1" stop-color="#FF6B2C"/></linearGradient></defs><path')}<span class="stk-badge">${I.check}</span></div>
+      <div class="stk-n">0</div><div class="stk-l">${n === 1 ? 'día' : 'días'} de racha</div>
+      <div class="stk-week">${week}</div><p class="stk-msg">${msg}</p>${goal}</div>
+    <div class="stk-act"><button class="btn" data-a="stkok">${cm && !cm.done ? '¡Seguimos! 🔥' : 'Estoy comprometido'}</button></div>`, null, 'streakscr');
+  const nEl = el.querySelector('.stk-n'), t0 = performance.now();
+  const tick = t => { const p = Math.min(1, (t - t0) / 700); nEl.textContent = Math.round(n * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(tick); };
+  setTimeout(() => requestAnimationFrame(tick), 250);
+  sfx.success(); if (reached || n === 1 || n % 7 === 0) setTimeout(confetti, 300);
+  el._cleanup = () => { const b = pendingBanner; pendingBanner = null; if (b) setTimeout(b, 450); };
+}
+function commitScreen() {
+  const n = streak(); let sel = (COMMITS.find(([d]) => d > n) || COMMITS.at(-1))[0];
+  const el = openFull(`<div class="wrap cmt"><div class="topbar">${xbtn()}<span></span></div>
+      <h1 class="cmt-h">¡Comprometete a construir un hábito duradero!</h1><div class="cmt-list"></div>
+      <div class="cmt-tip"><span class="flame">${I.flame.replace('<svg', '<svg width="46" height="46" fill="#FF6B2C" stroke="#FF6B2C"')}</span><p>Una meta concreta te ayuda a <b>no cortar la racha</b> en los días difíciles.</p></div>
+      <button class="btn" data-a="cmtok">Comprometerme con esta meta</button></div>`);
+  el._draw = () => { el.querySelector('.cmt-list').innerHTML = COMMITS.map(([d, l]) => `<button class="cmt-o ${d === sel ? 'on' : ''}" data-a="cmtsel" data-v="${d}"><b>${d} días de racha</b><span>${l}</span></button>`).join(''); };
+  el._sel = v => { sel = +v; sfx.tap(); el._draw(); };
+  el._ok = () => { S.commit = { days: sel, from: today(), done: false }; save(); closeTop(); render(); confetti(); toast(`¡Meta: ${sel} días de racha! 🔥`); };
+  el._draw();
 }
 
 /* ---------- coach IA ---------- */
@@ -1102,7 +1163,10 @@ const A = {
   obrestore: () => A.restore(),
   export: () => navigator.clipboard?.writeText(exportData()).then(() => toast('Respaldo copiado: pegalo en WhatsApp o Notas'), () => toast('No se pudo copiar')),
   wipe: (v, b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.querySelector('.ot').textContent = 'Tocá de nuevo para confirmar'; return; } S = structuredClone(DEF); save(); closeAll(); render(); },
-  chatsug: v => askOnce(v, layer.at(-1)), mic: toggleMic, chatclear: () => { chat = []; layer.at(-1)._draw(); },
+  chatsug: v => askOnce(v, layer.at(-1)), mic: toggleMic,
+  streak: showStreak, stkok: () => { const again = !S.commit || S.commit.done; closeTop(); if (again) setTimeout(commitScreen, 300); },
+  cmtsel: v => layer.at(-1)._sel(v), cmtok: () => layer.at(-1)._ok(),
+  goretos: (v, b) => { b.remove(); closeAll(); ui.tab = 'retos'; render(); }, chatclear: () => { chat = []; layer.at(-1)._draw(); },
   obnext: () => { const n = $('#obn'); if (n) { const v = +n.value; if (!v || v < +n.min || v > +n.max) return toast(`Ingresá un valor entre ${n.min} y ${n.max}`); OB.d[n.dataset.k] = v; } if (OB.step === 0 && OB.d.goalKg === 70) OB.d.goalKg = OB.d.kg; OB.step++; sfx.tap(); onboarding(); },
   obback: () => { OB.step = Math.max(0, OB.step - 1); if (OB.d.goal === 'mantener' && (OB.step === 6 || OB.step === 7)) OB.step = 5; onboarding(); },
   obset: (v, b) => { const k = b.dataset.k; OB.d[k] = isNaN(+v) ? v : +v; sfx.tap(); if (k === 'kg' || k === 'goal') OB.d.goalKg = OB.d.goal === 'mantener' ? OB.d.kg : OB.d.goal === 'perder' ? r0(OB.d.kg * .9) : r0(OB.d.kg * 1.06); setTimeout(() => { OB.step++; if (OB.d.goal === 'mantener' && ['goalKg', 'pace'].includes(['welcome', 'sex', 'age', 'cm', 'kg', 'goal', 'goalKg', 'pace', 'act', 'calc', 'plan'][OB.step])) OB.step = 8; onboarding(); }, 180); },
