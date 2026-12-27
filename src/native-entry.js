@@ -1,0 +1,7 @@
+// Puente a los plugins nativos de Capacitor.
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { Preferences } from '@capacitor/preferences';
+import { App } from '@capacitor/app';
+import { Haptics, ImpactStyle } from '@capacitor/haptics';
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
+window.Native = { LocalNotifications, Preferences, App, Haptics, ImpactStyle, SystemBars, SystemBarsStyle, isNative: Capacitor.isNativePlatform() };
