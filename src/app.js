@@ -205,7 +205,7 @@ function closeTop(fromPop) {
   const el = layer.pop(); if (!el) return;
   if (el._cleanup) el._cleanup();
   const inner = el.classList.contains('sheet-bg') ? el.querySelector('.sheet') : el;
-  inner.classList.add('closing'); setTimeout(() => el.remove(), 240);
+  inner.classList.add('closing'); el.style.pointerEvents = 'none'; setTimeout(() => el.remove(), 240);
   if (!fromPop) { ignorePop++; history.back(); }
 }
 function closeAll() { const n = layer.length; while (layer.length) closeTop(true); if (n) { ignorePop++; history.go(-n); } }
@@ -278,7 +278,7 @@ async function aiChat(system, messages, onText) {
     let out = '';
     stream.on('text', t => { out += t; onText(out); });
     const m = await stream.finalMessage();
-    if (m.stop_reason === 'refusal') onText(out + '\n(No puedo responder eso.)');
+    if (m.stop_reason === 'refusal' || !out.trim()) { out += (out ? '\n' : '') + '(No puedo responder eso.)'; onText(out); }
     return out;
   } catch (e) { throw aiError(e); }
 }
@@ -314,15 +314,16 @@ const CH = 'recordatorios_alta';
 let chReady = false;
 async function ensureChannel() { if (chReady || !LN?.createChannel) return; try { await LN.createChannel({ id: CH, name: 'Recordatorios', description: 'Comidas, agua y peso', importance: 5, visibility: 1, vibration: true }); chReady = true; } catch (e) { console.warn('canal', e); } }
 async function scheduleAll() {
-  if (!LN || !S.profile) return;
+  if (!LN) return;
   try {
-    await ensureChannel();
     if ((await LN.checkPermissions()).display !== 'granted') return;
     const pend = await LN.getPending();
     if (pend.notifications.length) await LN.cancel({ notifications: pend.notifications.map(n => ({ id: n.id })) });
+    if (!S.profile) return; // sin perfil (datos borrados / recalculando): no quedan recordatorios
+    await ensureChannel();
     const now = Date.now(), list = [], tk = today(), st = statusPayload();
     S.reminders.forEach((r, i) => {
-      if (!r.on) return;
+      if (!r.on || !/^\d{1,2}:\d{2}$/.test(r.time || '')) return;
       const [h, m] = r.time.split(':').map(Number);
       for (let d = 0; d < 7; d++) {
         const at = fromKey(addDays(tk, d)); at.setHours(h, m, 0, 0);
@@ -359,13 +360,15 @@ function renderDock() {
 }
 
 /* ---------- inicio ---------- */
+// Meta de calorías del día: con "Sumar ejercicio" activo, lo quemado se suma a la meta.
+const kcalGoal = (G, t) => G.kcal + (S.goals.addEx ? t.burn : 0);
 function renderHome() {
   const k = ui.date, t = tot(k), G = T(), d = dayOr(k), isToday = k === today();
-  const left = G.kcal - t.kcal + (S.goals.addEx ? t.burn : 0);
+  const meta = kcalGoal(G, t), left = meta - t.kcal;
   const wk0 = addDays(today(), -6);
   let strip = ''; for (let i = 0; i < 7; i++) { const kk = addDays(wk0, i); strip += `<button data-a="day" data-v="${kk}" class="${kk === k ? 'on' : ''} ${logged(kk) ? 'done' : ''}">${DOW[fromKey(kk).getDay()]}<b>${fromKey(kk).getDate()}</b></button>`; }
   const title = isToday ? 'Hoy' : k === addDays(today(), -1) ? 'Ayer' : fromKey(k).toLocaleDateString('es-PY', { weekday: 'long', day: 'numeric' });
-  const pct = clamp(t.kcal / G.kcal, 0, 1), arcLen = Math.PI * 130;
+  const pct = clamp(t.kcal / meta, 0, 1), arcLen = Math.PI * 130;
   const cards = S.set.order.filter(id => !(S.set.hidden || []).includes(id)).map(id => CARD[id] && CARD[id](k, t, G, d)).filter(Boolean).join('');
   app.innerHTML = `<section class="screen tinted"><div class="hero">
     <div class="hero-top"><h1>${esc(title[0].toUpperCase() + title.slice(1))}</h1>
@@ -390,7 +393,7 @@ const more = id => `<button class="more" data-a="cardmenu" data-v="${id}" aria-l
 const plusBtn = (a, v = '') => `<button class="plus" data-a="${a}" data-v="${v}" aria-label="Agregar">${I.plus}</button>`;
 const CARD = {
   consumed(k, t, G) {
-    const alt = tog('consumed'), val = alt ? G.kcal - t.kcal : t.kcal;
+    const alt = tog('consumed'), val = alt ? kcalGoal(G, t) - t.kcal : t.kcal;
     const m = (n, v, g, c) => `<div><div class="n">${n}</div><div class="v">${r0(v)}<span>/${g} g</span></div><div class="bar"><i data-w="${clamp(v / g * 100, 0, 100)}" style="background:${c}"></i></div></div>`;
     return `<div class="card">${plusBtn('fab')}<div class="lbl"><button data-a="toggle" data-v="consumed">${alt ? 'Calorías restantes' : 'Calorías consumidas'} ${I.swap.replace('<svg', '<svg width="14" height="14"')}</button></div>
       <div class="big"><span data-count="${val}">0</span></div>
@@ -582,7 +585,7 @@ function toggleFab(open = !ui.fab) {
     <hr><div class="mini">
       <button data-a="saved"><span class="ic">${I.mark}</span>Guardado</button><button data-a="search"><span class="ic">${I.search}</span>Buscar</button>
       <button data-a="describe"><span class="ic">${I.text}</span>Describir</button><button data-a="barcode"><span class="ic">${I.barcode}</span>Código</button></div>
-    <hr><button class="mi scan" data-a="scan"><span><b>Escanear alimento</b><span>${fmt(Math.max(0, G.kcal - t.kcal))} kcal restantes</span></span><span class="ic">${I.cam}</span></button>`;
+    <hr><button class="mi scan" data-a="scan"><span><b>Escanear alimento</b><span>${fmt(Math.max(0, kcalGoal(G, t) - t.kcal))} kcal restantes</span></span><span class="ic">${I.cam}</span></button>`;
   document.body.appendChild(m);
 }
 
@@ -638,7 +641,7 @@ function thumbOf(c) { const t = document.createElement('canvas'); t.width = t.he
 let R = null; // resultado actual
 async function analyzeImage(canvas, text) {
   const preview = canvas ? canvas.toDataURL('image/jpeg', .82) : null;
-  R = { preview, thumb: canvas ? thumbOf(canvas) : '', items: [], meal: pendingMeal || (ui.date === today() ? mealNow() : 'almuerzo'), text };
+  const mine = R = { preview, thumb: canvas ? thumbOf(canvas) : '', items: [], meal: pendingMeal || (ui.date === today() ? mealNow() : 'almuerzo'), text };
   const el = openFull(`${preview ? `<div class="photo-wrap"><img src="${preview}" alt="Tu comida"><div class="dim"></div><div class="scanline"></div>
     <div style="position:absolute;top:calc(var(--safe-t) + 10px);left:14px">${xbtn()}</div></div>` : `<div class="wrap"><div class="topbar">${xbtn()}</div></div>`}
     <div class="result" style="${preview ? '' : 'margin-top:0'}"><div class="loader"><div class="spinner"></div><div id="ldtxt">Identificando alimentos…</div></div>
@@ -648,6 +651,7 @@ async function analyzeImage(canvas, text) {
   try {
     const out = await ai({ mode: 'food', image: preview ? preview.split(',')[1] : undefined, text });
     clearInterval(iv);
+    if (R !== mine || !el.isConnected) return; // el usuario ya cerró o sacó otra foto
     R.title = out.title || 'Tu comida'; R.cat = out.category || 'comida'; R.score = clamp(r0(out.health_score), 1, 10); R.tip = out.tip || '';
     R.items = (out.items || []).map(f => ({ name: String(f.name || 'Alimento').slice(0, 60), grams: +f.grams || 100, base: +f.grams || 100, kcal: +f.kcal || 0, pro: +f.protein || 0, carb: +f.carbs || 0, fat: +f.fat || 0, fiber: +f.fiber || 0, x: clamp(+f.x || 50, 8, 92), y: clamp(+f.y || 50, 8, 92), b: null }));
     R.items.forEach(f => f.b = { kcal: f.kcal, pro: f.pro, carb: f.carb, fat: f.fat, fiber: f.fiber });
@@ -721,7 +725,7 @@ function portionSheet(f) {
   const sh = openSheet(`<h2>${esc(f.name)}</h2><p class="sub">${fmt(f.kcal)} kcal por ${base} g</p>
     <div class="stepper"><button data-a="ps" data-v="-">−</button><div class="num"><span id="pg">${g}</span><small> g</small></div><button data-a="ps" data-v="+">+</button></div>
     <div class="chips" style="justify-content:center">${[.5, 1, 1.5, 2].map(m => `<button class="chip" data-a="psm" data-v="${m}">${m === 1 ? '1 porción' : m + '×'}</button>`).join('')}</div>
-    <div class="kpis" id="pk"></div><button class="btn" data-a="psok">Agregar a ${mealName(pendingMeal)}</button>`);
+    <div class="kpis" id="pk"></div><button class="btn" data-a="psok">Agregar a ${mealName(pendingMeal || (ui.date === today() ? mealNow() : 'almuerzo'))}</button>`);
   const draw = () => { const k = g / base; sh.querySelector('#pg').textContent = g; sh.querySelector('#pk').innerHTML = `<div class="kpi"><span>Calorías</span><b>${fmt(f.kcal * k)}</b></div><div class="kpi"><span>Proteínas</span><b>${r0(f.pro * k)} g</b></div><div class="kpi"><span>Carbos</span><b>${r0(f.carb * k)} g</b></div>`; };
   sh._ps = v => { g = Math.max(5, v === '+' ? g + (base >= 100 ? 10 : 5) : g - (base >= 100 ? 10 : 5)); draw(); };
   sh._psm = m => { g = r0(base * m); draw(); };
@@ -802,6 +806,7 @@ function exerciseSheet(ex) {
   const draw = () => { sh.querySelector('#em').textContent = min; sh.querySelector('#ek').textContent = ex.met ? `≈ ${fmt(kc())} kcal` : 'La IA calcula las calorías'; };
   sh._exs = v => { min = Math.max(5, min + (v === '+' ? 5 : -5)); draw(); };
   sh._ok = async () => {
+    if (sh._busy) return; sh._busy = true;
     let kcal = kc();
     if (kcal == null) { sh.querySelector('#ek').textContent = 'Calculando…'; try { kcal = r0((await ai({ mode: 'exercise', text: ex.name, min, kg })).kcal); } catch (e) { kcal = r0(5 * kg * min / 60); } }
     const d = day(ui.date); (d.ex = d.ex || []).push({ id: uid(), name: ex.name, min, kcal, icon: ex.icon || 'heart' });
@@ -832,7 +837,7 @@ async function genPlan() {
   try {
     const ctx = `${p.sex === 'm' ? 'hombre' : 'mujer'}, ${p.age} años, ${lastWeight()} kg, objetivo ${p.goal}. Meta diaria ${G.kcal} kcal, proteína ${G.pro} g, carbos ${G.carb} g, grasas ${G.fat} g. ${S.set.mealsPerDay} comidas principales + snack opcional. Ventana de comida ${S.set.winStart}-${S.set.winEnd}. Comidas que suele comer: ${[...new Set(Object.values(S.days).flatMap(d => d.foods.map(f => f.name)))].slice(-25).join(', ') || 'sin datos'}.`;
     const out = await ai({ mode: 'plan', context: ctx });
-    S.plans[ui.date] = { meals: (out.meals || []).map(m => ({ meal: m.meal, name: m.name, kcal: +m.kcal || 0, pro: +m.protein || 0, carb: +m.carbs || 0, fat: +m.fat || 0, minutes: +m.minutes || 10, ingredients: m.ingredients || [], steps: m.steps || [] })) };
+    S.plans[ui.date] = { meals: (Array.isArray(out.meals) ? out.meals : []).map(m => ({ meal: m.meal, name: String(m.name || 'Comida'), kcal: +m.kcal || 0, pro: +m.protein || 0, carb: +m.carbs || 0, fat: +m.fat || 0, minutes: +m.minutes || 10, ingredients: Array.isArray(m.ingredients) ? m.ingredients.map(String) : [], steps: Array.isArray(m.steps) ? m.steps.map(String) : [] })) };
     save(); closeAll(); render(); sfx.success();
   } catch (e) { sh.innerHTML = `<div class="grab"></div><h2>No se pudo generar</h2><p class="sub">${esc(e.message)}</p><button class="btn" data-a="close">Cerrar</button>`; }
 }
@@ -868,8 +873,9 @@ function openCoach() {
     el._sc.scrollTop = el._sc.scrollHeight;
   };
   el._draw = draw; draw();
-  el.querySelector('#cform').addEventListener('submit', e => { e.preventDefault(); const q = el.querySelector('#cin').value.trim(); el.querySelector('#cin').value = ''; if (q) ask(q, el); });
+  el.querySelector('#cform').addEventListener('submit', e => { e.preventDefault(); const q = el.querySelector('#cin').value.trim(); el.querySelector('#cin').value = ''; if (q) askOnce(q, el); });
 }
+const askOnce = (q, el) => { if (!el || el._busy) return; el._busy = true; ask(q, el).finally(() => { el._busy = false; }); };
 async function ask(q, el) {
   chat.push({ role: 'user', content: q }, { role: 'assistant', content: '…' }); el._draw();
   const G = T(), k = today(), t = tot(k), p = S.profile;
@@ -930,7 +936,7 @@ function goalSheet(key) {
   const f = {
     kcal: ['Calorías diarias', [['kcal', 'kcal', G.kcal]], A.kcal + ' kcal'], water: ['Meta de agua', [['water', 'ml', G.water]], A.water + ' ml'],
     fast: ['Meta de ayuno', [['fast', 'horas', G.fast]], '14 h'], burn: ['Calorías por quemar', [['burn', 'kcal', G.burn]], A.burn + ' kcal'],
-    weight: ['Peso meta', [['weight', 'kg', G.weight]], ''], macros: ['Macros diarios', [['carb', 'Carbohidratos (g)', G.carb], ['fat', 'Grasas (g)', G.fat], ['pro', 'Proteínas (g)', G.pro]], `${A.carb}/${A.fat}/${A.pro} g`],
+    weight: ['Peso meta', [['weight', wUnit(), wDisp(G.weight)]], ''], macros: ['Macros diarios', [['carb', 'Carbohidratos (g)', G.carb], ['fat', 'Grasas (g)', G.fat], ['pro', 'Proteínas (g)', G.pro]], `${A.carb}/${A.fat}/${A.pro} g`],
   }[key];
   if (key === 'act') return openSheet(`<h2>Nivel de actividad</h2>${[[1.2, 'Sedentario', 'Oficina, poco movimiento'], [1.375, 'Ligero', '1–3 entrenos por semana'], [1.55, 'Moderado', '3–5 entrenos por semana'], [1.725, 'Intenso', '6–7 entrenos por semana'], [1.9, 'Muy intenso', 'Trabajo físico + entreno']].map(([v, n, d]) => `<button class="choice ${S.profile.act === v ? 'on' : ''}" style="margin-top:8px" data-a="setact" data-v="${v}"><span>${n}<small>${d}</small></span></button>`).join('')}`);
   if (key === 'meals') return openSheet(`<h2>Comidas por día</h2><div class="grid3" style="margin-top:12px">${[2, 3, 4, 5, 6].map(n => `<button class="choice ${S.set.mealsPerDay === n ? 'on' : ''}" style="justify-content:center" data-a="setmeals" data-v="${n}">${n}</button>`).join('')}</div>`);
@@ -947,7 +953,7 @@ function remindersScreen() {
         <p class="sub" style="margin:6px 0 0">${perm === 'granted' ? 'Te avisamos a la hora elegida. Si ya registraste esa comida, no te molestamos.' : perm === 'unsupported' ? 'Las notificaciones funcionan en la app instalada.' : perm === 'denied' ? 'Están bloqueadas. Activalas en Ajustes del teléfono → Apps → Mi Nutri → Notificaciones.' : 'Recordatorios para tus comidas, agua, peso y racha.'}</p>
         ${perm !== 'unsupported' ? `<button class="btn ${perm === 'granted' ? 'ghost' : ''}" data-a="pushon">${perm === 'granted' ? 'Enviar notificación de prueba' : 'Activar notificaciones'}</button>` : ''}</div>
       <div class="group">${S.reminders.map((r, i) => `<div class="rem"><span class="t"><b>${esc(r.title.replace(/\s\S+$/u, ''))}</b><span>${esc(r.body)}</span></span><input type="time" value="${r.time}" data-rt="${i}" aria-label="Hora"><button class="switch ${r.on ? 'on' : ''}" data-a="remsw" data-v="${i}" aria-label="Activar"></button></div>`).join('')}</div></div>`;
-    el.querySelectorAll('[data-rt]').forEach(inp => inp.addEventListener('change', () => { S.reminders[+inp.dataset.rt].time = inp.value; save(); pushStatus(); }));
+    el.querySelectorAll('[data-rt]').forEach(inp => inp.addEventListener('change', () => { if (!/^\d{1,2}:\d{2}$/.test(inp.value)) { inp.value = S.reminders[+inp.dataset.rt].time; return; } S.reminders[+inp.dataset.rt].time = inp.value; save(); pushStatus(); }));
   };
   el._draw(); notifPerm().then(p => { el._perm = p; el._draw(); });
 }
@@ -1011,7 +1017,7 @@ const A = {
   cardmenu: v => ({ consumed: () => openSettings() || goalSheet('kcal'), burn: () => goalSheet('burn'), water: () => goalSheet('water'), fiber: () => toast('Meta: 14 g por cada 1.000 kcal'), weight: () => goalSheet('weight') }[v] || (() => {}))(),
   scan: () => { pendingMeal = null; openCamera(); },
   shoot, gallery: () => $('#gallery').click(),
-  describe: () => { if (layer.length && layer.at(-1).classList.contains('cam')) closeTop(); setTimeout(openDescribe, 50); },
+  describe: () => { pendingMeal = null; if (layer.length && layer.at(-1).classList.contains('cam')) closeTop(); setTimeout(openDescribe, 50); },
   'ex-desc': v => { $('#desc').value = v; },
   godesc: () => { const t = $('#desc').value.trim(); if (!t) return toast('Escribí qué comiste'); closeTop(); setTimeout(() => analyzeImage(null, t), 260); },
   retry: () => layer.at(-1)._retry?.(),
@@ -1020,7 +1026,7 @@ const A = {
   rmeal: v => { R.meal = v; renderResult(layer.at(-1)); },
   saveR: () => saveResult(false), savefav: () => saveResult(true),
   fixR: () => { const fx = $('#fix').value.trim(); if (!fx) return; const img = R.preview; closeTop(); setTimeout(() => { const c = document.createElement('canvas'); if (!img) return analyzeImage(null, (R.text || '') + '. Corrección: ' + fx); const im = new Image(); im.onload = () => { c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); analyzeImage(c, 'Corrección del usuario: ' + fx); }; im.src = img; }, 260); },
-  search: () => openSearch('search'), saved: () => openSearch('saved'), barcode: openBarcode,
+  search: () => openSearch('search'), saved: () => openSearch('saved'), barcode: () => { pendingMeal = null; openBarcode(); },
   stab: v => { const el = layer.at(-1); el._mode = v; el.querySelectorAll('[data-a=stab]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); el._draw(); },
   pickmeal: (v, b) => { pendingMeal = v; b.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === b)); },
   pickfood: v => portionSheet(layer.at(-1)._list[+v]),
@@ -1070,7 +1076,7 @@ const A = {
   obrestore: () => A.restore(),
   export: () => navigator.clipboard?.writeText(exportData()).then(() => toast('Respaldo copiado: pegalo en WhatsApp o Notas'), () => toast('No se pudo copiar')),
   wipe: (v, b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.querySelector('.ot').textContent = 'Tocá de nuevo para confirmar'; return; } S = structuredClone(DEF); save(); closeAll(); render(); },
-  chatsug: v => ask(v, layer.at(-1)), chatclear: () => { chat = []; layer.at(-1)._draw(); },
+  chatsug: v => askOnce(v, layer.at(-1)), chatclear: () => { chat = []; layer.at(-1)._draw(); },
   obnext: () => { const n = $('#obn'); if (n) { const v = +n.value; if (!v || v < +n.min || v > +n.max) return toast(`Ingresá un valor entre ${n.min} y ${n.max}`); OB.d[n.dataset.k] = v; } if (OB.step === 0 && OB.d.goalKg === 70) OB.d.goalKg = OB.d.kg; OB.step++; sfx.tap(); onboarding(); },
   obback: () => { OB.step = Math.max(0, OB.step - 1); if (OB.d.goal === 'mantener' && (OB.step === 6 || OB.step === 7)) OB.step = 5; onboarding(); },
   obset: (v, b) => { const k = b.dataset.k; OB.d[k] = isNaN(+v) ? v : +v; sfx.tap(); if (k === 'kg' || k === 'goal') OB.d.goalKg = OB.d.goal === 'mantener' ? OB.d.kg : OB.d.goal === 'perder' ? r0(OB.d.kg * .9) : r0(OB.d.kg * 1.06); setTimeout(() => { OB.step++; if (OB.d.goal === 'mantener' && ['goalKg', 'pace'].includes(['welcome', 'sex', 'age', 'cm', 'kg', 'goal', 'goalKg', 'pace', 'act', 'calc', 'plan'][OB.step])) OB.step = 8; onboarding(); }, 180); },
@@ -1105,7 +1111,7 @@ function handleAction(a) {
   if (await restoreMirror()) toast('Datos recuperados ✓');
   render();
   if (N.isNative) {
-    N.App.addListener('backButton', () => { if (ui.fab) return toggleFab(false); if (layer.length) return closeTop(); if (ui.tab !== 'home') { ui.tab = 'home'; render(); return; } N.App.minimizeApp(); });
+    N.App.addListener('backButton', () => { if (ui.fab) return toggleFab(false); if (layer.length) return closeTop(); if (!S.profile && OB.step > 0) return A.obback(); if (ui.tab !== 'home') { ui.tab = 'home'; render(); return; } N.App.minimizeApp(); });
     N.App.addListener('resume', () => { if (S.profile && !layer.length) { ui.date = today(); render(); } scheduleAll(); });
     LN.addListener('localNotificationActionPerformed', ev => handleAction(ev.notification?.extra?.a));
     scheduleAll();
