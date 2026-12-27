@@ -308,9 +308,15 @@ async function enablePush() {
   try { const ex = await LN.checkExactNotificationSetting?.(); if (ex && ex.exact_alarm !== 'granted') await LN.changeExactNotificationSetting?.(); } catch (e) {}
   await scheduleAll(); return true;
 }
+// Canal de importancia alta (5) para que Android muestre los recordatorios como ventana emergente.
+// La importancia de un canal no se puede cambiar una vez creado: si hay que cambiarla, usar otro id.
+const CH = 'recordatorios_alta';
+let chReady = false;
+async function ensureChannel() { if (chReady || !LN?.createChannel) return; try { await LN.createChannel({ id: CH, name: 'Recordatorios', description: 'Comidas, agua y peso', importance: 5, visibility: 1, vibration: true }); chReady = true; } catch (e) { console.warn('canal', e); } }
 async function scheduleAll() {
   if (!LN || !S.profile) return;
   try {
+    await ensureChannel();
     if ((await LN.checkPermissions()).display !== 'granted') return;
     const pend = await LN.getPending();
     if (pend.notifications.length) await LN.cancel({ notifications: pend.notifications.map(n => ({ id: n.id })) });
@@ -322,13 +328,13 @@ async function scheduleAll() {
         const at = fromKey(addDays(tk, d)); at.setHours(h, m, 0, 0);
         if (at.getTime() <= now + 30000) continue;
         if (d === 0 && r.skipIfLogged && st.logged.includes(r.meal)) continue; // ya registraste esa comida hoy
-        list.push({ id: 1000 + i * 10 + d, title: r.title, body: r.body, schedule: { at, allowWhileIdle: true }, smallIcon: 'ic_stat_nutri', iconColor: '#FFB800', extra: { a: r.meal ? 'scan' : r.id.startsWith('agua') ? 'water' : r.id === 'peso' ? 'weight' : '' } });
+        list.push({ id: 1000 + i * 10 + d, title: r.title, body: r.body, schedule: { at, allowWhileIdle: true }, channelId: CH, smallIcon: 'ic_stat_nutri', iconColor: '#FFB800', extra: { a: r.meal ? 'scan' : r.id.startsWith('agua') ? 'water' : r.id === 'peso' ? 'weight' : '' } });
       }
     });
     if (list.length) await LN.schedule({ notifications: list });
   } catch (e) { console.warn('notif', e); }
 }
-async function testNotif() { await LN.schedule({ notifications: [{ id: 999, title: '¡Listo! 🎉', body: 'Las notificaciones de Mi Nutri funcionan.', schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true }, smallIcon: 'ic_stat_nutri', iconColor: '#FFB800' }] }); }
+async function testNotif() { await ensureChannel(); await LN.schedule({ notifications: [{ id: 999, title: '¡Listo! 🎉', body: 'Las notificaciones de Mi Nutri funcionan.', schedule: { at: new Date(Date.now() + 3000), allowWhileIdle: true }, channelId: CH, smallIcon: 'ic_stat_nutri', iconColor: '#FFB800' }] }); }
 function statusPayload() {
   const k = today(), foods = dayOr(k).foods;
   return { date: k, logged: [...new Set(foods.map(f => f.meal))].concat(foods.length ? ['any'] : []) };
