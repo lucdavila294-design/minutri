@@ -926,9 +926,9 @@ let chat = [];
 function openCoach() {
   const el = openFull(`<div class="wrap"><div class="topbar">${xbtn()}<h3>Coach IA</h3><button class="xbtn" data-a="chatclear" aria-label="Nueva conversación">${I.refresh}</button></div>
     <div class="chat" id="chat"></div></div>
-    <form class="composer" id="cform"><input class="in" id="cin" placeholder="Preguntale a tu coach…" autocomplete="off">${N.isNative && N.SpeechRecognition ? `<button type="button" class="micbtn" data-a="mic" aria-label="Hablarle al coach">${I.mic}</button>` : ''}<button class="sendbtn" aria-label="Enviar">${I.fwd}</button></form>`, null, 'coach');
+    <form class="composer" id="cform"><div class="cin-wrap"><input class="in" id="cin" placeholder="Preguntale a tu coach…" autocomplete="off">${N.isNative && N.SpeechRecognition ? `<button type="button" class="micbtn" data-a="mic" aria-label="Hablarle al coach"><span class="mici">${I.mic}</span><span class="stopi"></span></button><div class="recbar" aria-live="polite"><span class="recdot"></span><span class="rectxt">Escuchando…</span><span class="rectime">0:00</span></div>` : ''}</div><button class="sendbtn" aria-label="Enviar">${I.fwd}</button></form>`, null, 'coach');
   el._sc = el.querySelector('.wrap');
-  el._cleanup = () => { if (el._rec) N.SpeechRecognition.stop().catch(() => {}); };
+  el._cleanup = () => { if (el._abortRec) el._abortRec(); };
   const draw = () => {
     el.querySelector('#chat').innerHTML = chat.length ? chat.map(m => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}">${esc(m.content)}</div>`).join('')
       : `<div style="text-align:center;padding:30px 0"><div class="logo" style="margin:0 auto 14px">${I.chat.replace('<svg', '<svg width="44" height="44"')}</div><h2>Tu coach de nutrición</h2><p class="sub">Conoce tus metas y lo que comiste.</p></div>
@@ -936,31 +936,43 @@ function openCoach() {
     el._sc.scrollTop = el._sc.scrollHeight;
   };
   el._draw = draw; draw();
-  el.querySelector('#cform').addEventListener('submit', e => { e.preventDefault(); const q = el.querySelector('#cin').value.trim(); el.querySelector('#cin').value = ''; if (q) askOnce(q, el); });
+  el.querySelector('#cform').addEventListener('submit', e => { e.preventDefault(); if (el._stopRec) return el._stopRec(); const q = el.querySelector('#cin').value.trim(); el.querySelector('#cin').value = ''; if (q) askOnce(q, el); });
 }
-// Micrófono: el reconocimiento de voz del teléfono pasa lo que decís a texto y se manda solo al terminar.
+// Micrófono: el reconocimiento de voz del teléfono pasa lo que decís a texto.
+// Mientras hablás se ve una barra con el tiempo y el texto que el teléfono va reconociendo.
+// Ojo: Android avisa "stopped" ANTES de entregar el texto final, por eso se espera un momento antes de enviar.
 async function toggleMic() {
   const el = layer.at(-1), SR = N.SpeechRecognition; if (!el || !SR) return;
-  if (el._rec) { SR.stop().catch(() => {}); return; } // segundo toque: termina y manda
+  if (el._stopRec) return el._stopRec(); // segundo toque: terminar y enviar
   if (el._busy) return toast('Esperá que termine de responder');
   try {
     if (!(await SR.available()).available) return toast('Tu teléfono no tiene reconocimiento de voz');
     let p = await SR.checkPermissions(); if (p.speechRecognition !== 'granted') p = await SR.requestPermissions();
     if (p.speechRecognition !== 'granted') return toast('Activá el permiso de micrófono para Mi Nutri');
   } catch (e) { return toast('No se pudo usar el micrófono'); }
-  const inp = el.querySelector('#cin'), btn = el.querySelector('.micbtn'), ph = inp.placeholder;
-  let subs = [];
+  const form = el.querySelector('#cform'), txt = el.querySelector('.rectxt'), tm = el.querySelector('.rectime');
+  let text = '', subs = [], endT = null, heard = false, done = false, quiet = false;
+  const t0 = Date.now();
+  const show = () => { txt.textContent = text ? (text.length > 40 ? '…' + text.slice(-40) : text) : form.classList.contains('proc') ? 'Procesando…' : 'Escuchando…'; };
   const finish = () => {
-    if (!el._rec) return; el._rec = false; btn.classList.remove('on'); inp.placeholder = ph;
-    subs.forEach(s => s.remove()); subs = [];
-    const q = inp.value.trim(); if (q && el.isConnected) { inp.value = ''; askOnce(q, el); }
+    if (done) return; done = true; clearInterval(tick); clearTimeout(endT); subs.forEach(x => x.remove());
+    el._stopRec = el._abortRec = null; form.classList.remove('recording', 'proc'); SR.stop().catch(() => {});
+    const q = text.trim(); if (quiet || !el.isConnected) return;
+    if (q) askOnce(q, el); else toast('No te escuché, probá de nuevo');
   };
-  el._rec = true; btn.classList.add('on'); inp.value = ''; inp.placeholder = 'Te escucho… tocá de nuevo para enviar';
+  const settle = ms => { clearTimeout(endT); endT = setTimeout(finish, ms); };
+  const stop = () => { if (!form.classList.contains('proc')) { form.classList.add('proc'); show(); SR.stop().catch(() => {}); } settle(1800); };
+  const tick = setInterval(() => {
+    const sec = Math.floor((Date.now() - t0) / 1000); tm.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+    if (sec >= 45) stop(); // tope de duración
+    if (!heard && sec >= 8) finish(); // silencio: Android cancela sin avisar
+  }, 250);
+  el._stopRec = stop; el._abortRec = () => { quiet = true; finish(); };
+  form.classList.add('recording'); show();
   try { N.Haptics.impact({ style: N.ImpactStyle.Light }); } catch (e) {}
-  subs.push(await SR.addListener('partialResults', d => { if (d.matches && d.matches[0]) inp.value = d.matches[0]; }));
-  subs.push(await SR.addListener('listeningState', s => { if (s.status === 'stopped') finish(); }));
-  try { await SR.start({ language: 'es-419', maxResults: 1, partialResults: true, popup: false }); }
-  catch (e) { if (!inp.value.trim()) toast('No te escuché, probá de nuevo'); finish(); }
+  subs.push(await SR.addListener('partialResults', d => { const m = d.matches && d.matches[0]; if (m) { text = m; heard = true; show(); if (form.classList.contains('proc')) settle(450); } }));
+  subs.push(await SR.addListener('listeningState', st => { if (st.status === 'started') heard = true; if (st.status === 'stopped') { form.classList.add('proc'); show(); settle(1800); } }));
+  try { await SR.start({ language: 'es-419', maxResults: 1, partialResults: true, popup: false }); } catch (e) { finish(); }
 }
 const askOnce = (q, el) => { if (!el || el._busy) return; el._busy = true; ask(q, el).finally(() => { el._busy = false; }); };
 async function ask(q, el) {

@@ -356,9 +356,22 @@ svg.line{width:100%;height:170px;display:block;margin-top:10px;overflow:visible}
 .full.coach{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
 .full.coach>.wrap{flex:1;min-height:0;overflow:auto;width:100%;overscroll-behavior:contain}
 .full.coach .chat{padding-bottom:10px}
-.micbtn{width:50px;height:50px;border-radius:50%;background:var(--soft);color:#151517;display:grid;place-items:center;flex:none;transition:background .2s,color .2s}
-.micbtn.on{background:#E0413A;color:#fff;animation:micpulse 1.2s ease-in-out infinite}
-@keyframes micpulse{0%,100%{box-shadow:0 0 0 0 rgba(224,65,58,.45)}50%{box-shadow:0 0 0 10px rgba(224,65,58,0)}}
+/* micrófono chico dentro de la caja de texto + barra de grabación */
+.cin-wrap{flex:1;min-width:0;position:relative}
+.cin-wrap .in{padding-right:50px}
+.micbtn{position:absolute;right:6px;top:50%;margin-top:-19px;width:38px;height:38px;border-radius:50%;color:var(--mut);display:grid;place-items:center;z-index:2;transition:background .2s,color .2s}
+.micbtn svg{width:21px;height:21px}
+.micbtn .stopi{display:none;width:12px;height:12px;border-radius:3px;background:currentColor}
+.composer.recording .micbtn{background:#E0413A;color:#fff}
+.composer.recording .micbtn .mici{display:none}.composer.recording .micbtn .stopi{display:block}
+.composer.proc .micbtn{background:var(--mut)}
+.recbar{display:none;position:absolute;inset:0;z-index:1;align-items:center;gap:10px;padding:0 52px 0 16px;border-radius:16px;background:var(--soft);font-weight:600;font-size:15px}
+.composer.recording .recbar{display:flex}
+.recdot{width:10px;height:10px;border-radius:50%;background:#E0413A;flex:none;animation:recblink 1s ease-in-out infinite}
+.composer.proc .recdot{background:var(--mut);animation:none}
+.rectxt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rectime{flex:none;color:var(--mut);font-variant-numeric:tabular-nums;font-size:14px}
+@keyframes recblink{50%{opacity:.25}}
 .sendbtn{width:50px;height:50px;border-radius:50%;background:#151517;color:#fff;display:grid;place-items:center;flex:none}
 .recipe ol,.recipe ul{padding-left:20px;line-height:1.6}
 .badge{display:inline-flex;align-items:center;gap:4px;background:var(--soft);padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700}
