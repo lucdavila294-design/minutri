@@ -100,7 +100,7 @@ const ui = { tab: 'home', date: today(), statWeek: 0, fab: false };
 let syncT, statusT;
 function save(opts = {}) {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Memoria del teléfono llena'); }
-  mirror();
+  mirror(); pushWidget();
   if (!opts.local) { clearTimeout(statusT); statusT = setTimeout(scheduleAll, 1500); }
 }
 const day = k => S.days[k] || (S.days[k] = { foods: [], water: 0, ex: [] });
@@ -1189,6 +1189,23 @@ document.addEventListener('change', async e => {
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.profile && !layer.length) { if (ui.date !== today() && ui.date === addDays(today(), -1)) ui.date = today(); render(); } });
 
 /* ============ arranque ============ */
+// Widget de Android: la app deja un resumen del día en Preferences (SharedPreferences "CapacitorStorage")
+// y el widget lo lee. Se recalcula con cada cambio (con un pequeño retraso para agrupar).
+let widgetT;
+function pushWidget() {
+  if (!N.isNative || !N.NutriWidget || !S.profile) return;
+  clearTimeout(widgetT);
+  widgetT = setTimeout(async () => {
+    try {
+      const k = today(), t = tot(k), G = T();
+      const w = { date: k, goal: Math.round(kcalGoal(G, t)), eaten: Math.round(t.kcal), water: dayOr(k).water || 0, waterGoal: G.water, streak: streak(), logged: logged(k), pro: Math.round(t.pro), proGoal: G.pro };
+      await N.Preferences.set({ key: 'widget', value: JSON.stringify(w) });
+      await N.NutriWidget.refresh();
+    } catch (e) { console.warn('widget', e); }
+  }, 400);
+}
+// Botones del widget: abren la app con minutri://scan o minutri://water
+const widgetAct = u => String(u || '').replace(/^minutri:\/\//, '').split(/[/?#]/)[0];
 function handleAction(a) {
   if (!S.profile || !a) return;
   closeAll(); toggleFab(false);
@@ -1202,8 +1219,11 @@ function handleAction(a) {
   render();
   if (N.isNative) {
     N.App.addListener('backButton', () => { if (ui.fab) return toggleFab(false); if (layer.length) return closeTop(); if (!S.profile && OB.step > 0) return A.obback(); if (ui.tab !== 'home') { ui.tab = 'home'; render(); return; } N.App.minimizeApp(); });
-    N.App.addListener('resume', () => { if (S.profile && !layer.length) { ui.date = today(); render(); } scheduleAll(); });
+    N.App.addListener('resume', () => { if (S.profile && !layer.length) { ui.date = today(); render(); } scheduleAll(); pushWidget(); });
     LN.addListener('localNotificationActionPerformed', ev => handleAction(ev.notification?.extra?.a));
+    N.App.addListener('appUrlOpen', e => handleAction(widgetAct(e.url)));
+    N.App.getLaunchUrl().then(r => { if (r && r.url) setTimeout(() => handleAction(widgetAct(r.url)), 600); }).catch(() => {});
+    pushWidget();
     scheduleAll();
   }
 })();

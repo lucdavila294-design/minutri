@@ -4,4 +4,5 @@
     <string name="title_activity_main">Mi Nutri</string>
     <string name="package_name">py.minutri.app</string>
     <string name="custom_url_scheme">py.minutri.app</string>
+    <string name="widget_desc">Calorías restantes, agua y racha del día</string>
 </resources>
