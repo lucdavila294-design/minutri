@@ -4,4 +4,5 @@ import { Preferences } from '@capacitor/preferences';
 import { App } from '@capacitor/app';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
-window.Native = { LocalNotifications, Preferences, App, Haptics, ImpactStyle, SystemBars, SystemBarsStyle, isNative: Capacitor.isNativePlatform() };
+import { SpeechRecognition } from '@capacitor-community/speech-recognition';
+window.Native = { LocalNotifications, Preferences, App, Haptics, ImpactStyle, SystemBars, SystemBarsStyle, SpeechRecognition, isNative: Capacitor.isNativePlatform() };
