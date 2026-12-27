@@ -292,8 +292,13 @@ svg.line{width:100%;height:170px;display:block;margin-top:10px;overflow:visible}
 .msg{max-width:85%;padding:12px 15px;border-radius:20px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;animation:up .3s both;user-select:text}
 .msg.u{align-self:flex-end;background:#151517;color:#fff;border-bottom-right-radius:6px}
 .msg.a{align-self:flex-start;background:var(--soft);border-bottom-left-radius:6px}
-.composer{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(var(--safe-b) + 12px);background:var(--card);border-top:1px solid var(--line);display:flex;gap:8px;z-index:2}
+.composer{flex:none;padding:10px 14px calc(var(--safe-b) + 12px);background:var(--card);border-top:1px solid var(--line);display:flex;gap:8px;z-index:2}
 .composer input{flex:1}
+/* Coach: columna flex; solo los mensajes scrollean y la barra de escribir queda siempre abajo.
+   (position:fixed dentro de .full fallaba: la animación de entrada lo vuelve contenedor y la barra scrolleaba con el chat) */
+.full.coach{display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.full.coach>.wrap{flex:1;min-height:0;overflow:auto;width:100%;overscroll-behavior:contain}
+.full.coach .chat{padding-bottom:10px}
 .sendbtn{width:50px;height:50px;border-radius:50%;background:#151517;color:#fff;display:grid;place-items:center;flex:none}
 .recipe ol,.recipe ul{padding-left:20px;line-height:1.6}
 .badge{display:inline-flex;align-items:center;gap:4px;background:var(--soft);padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700}

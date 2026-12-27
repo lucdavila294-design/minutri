@@ -859,12 +859,13 @@ let chat = [];
 function openCoach() {
   const el = openFull(`<div class="wrap"><div class="topbar">${xbtn()}<h3>Coach IA</h3><button class="xbtn" data-a="chatclear" aria-label="Nueva conversación">${I.refresh}</button></div>
     <div class="chat" id="chat"></div></div>
-    <form class="composer" id="cform"><input class="in" id="cin" placeholder="Preguntale a tu coach…" autocomplete="off"><button class="sendbtn" aria-label="Enviar">${I.fwd}</button></form>`);
+    <form class="composer" id="cform"><input class="in" id="cin" placeholder="Preguntale a tu coach…" autocomplete="off"><button class="sendbtn" aria-label="Enviar">${I.fwd}</button></form>`, null, 'coach');
+  el._sc = el.querySelector('.wrap');
   const draw = () => {
     el.querySelector('#chat').innerHTML = chat.length ? chat.map(m => `<div class="msg ${m.role === 'user' ? 'u' : 'a'}">${esc(m.content)}</div>`).join('')
       : `<div style="text-align:center;padding:30px 0"><div class="logo" style="margin:0 auto 14px">${I.chat.replace('<svg', '<svg width="44" height="44"')}</div><h2>Tu coach de nutrición</h2><p class="sub">Conoce tus metas y lo que comiste.</p></div>
         <div class="chips" style="flex-wrap:wrap;justify-content:center">${['¿Qué ceno para cerrar bien el día?', 'Ideas de desayuno con mucha proteína', '¿Cómo voy esta semana?', '¿Qué snack me conviene ahora?'].map(s => `<button class="chip" data-a="chatsug" data-v="${esc(s)}">${esc(s)}</button>`).join('')}</div>`;
-    el.scrollTop = el.scrollHeight;
+    el._sc.scrollTop = el._sc.scrollHeight;
   };
   el._draw = draw; draw();
   el.querySelector('#cform').addEventListener('submit', e => { e.preventDefault(); const q = el.querySelector('#cin').value.trim(); el.querySelector('#cin').value = ''; if (q) ask(q, el); });
@@ -881,7 +882,7 @@ Semana: ${hist || 'sin datos'}. Racha: ${streak()} días.`;
   const msgs = chat.slice(0, -1).slice(-16).map(m => ({ role: m.role, content: m.content }));
   const last = chat.at(-1);
   try {
-    last.content = await aiChat(system, msgs, txt => { last.content = txt; const b = el.querySelector('#chat .msg:last-child'); if (b) b.textContent = txt; el.scrollTop = el.scrollHeight; });
+    last.content = await aiChat(system, msgs, txt => { last.content = txt; const b = el.querySelector('#chat .msg:last-child'); if (b) b.textContent = txt; el._sc.scrollTop = el._sc.scrollHeight; });
   } catch (e) { last.content = e.message; }
   el._draw();
 }
